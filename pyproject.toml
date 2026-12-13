@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grok-geo-inspector"
+version = "0.1.0"
+description = "Hybrid spatial geometry QA and xAI Grok reasoning CLI for auditing and querying GeoJSON 3D building footprint datasets"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+  {name = "1erase"}
+]
+keywords = ["xai", "grok", "gis", "geojson", "3d-buildings", "spatial-qa", "remote-sensing", "cli"]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/1erase/grok-geo-inspector"
+Repository = "https://github.com/1erase/grok-geo-inspector"
+
+[project.scripts]
+grok-geo = "grok_geo.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

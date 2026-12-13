@@ -1,0 +1,41 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "BLDG_001",
+      "properties": { "name": "Tower A1", "height": 64.0, "floors": 18, "source": "GF7-nDSM" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0, 0], [40, 0], [40, 25], [0, 25], [0, 0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "BLDG_002",
+      "properties": { "name": "Lab B2 (Height/Floor Conflict)", "height": 58.0, "floors": 3, "source": "GF7-nDSM" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[55, 0], [85, 0], [85, 20], [55, 20], [55, 0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "CANOPY_NOISE_003",
+      "properties": { "name": "Suspected Tree Canopy", "height": 7.5, "source": "GF7-nDSM" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[100, 10], [103.5, 10.5], [104, 13.8], [100.5, 13.2], [100, 10]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "BLDG_UNCLOSED_004",
+      "properties": { "name": "Unclosed Footprint", "source": "manual-trace" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0, 40], [30, 40], [30, 60], [0, 60]]]
+      }
+    }
+  ]
+}
