@@ -1,5 +1,5 @@
 # Grok Geo Inspector
-A zero-dependency Python CLI combining **deterministic spatial geometry QA** with **xAI Grok (`grok-3` / `grok-4`) reasoning** to audit, diagnose, and query GeoJSON 3D building footprint datasets (such as outputs from Gaofen-7 stereo DSM extraction or CAD massing pipelines).
+A zero-dependency Python CLI combining **deterministic spatial geometry QA** with **xAI Grok (`grok-3` / `grok-4`) reasoning** to audit, diagnose, and query GeoJSON 3D building footprint datasets (such as outputs from satellite stereo DSM extraction or parametric CAD massing pipelines).
 ## Why Hybrid QA + Grok?
 Pure LLMs hallucinate coordinates and areas; pure geometric scripts cannot synthesize root-cause diagnostics or engineering recommendations. `grok-geo-inspector` bridges both:
 ```
@@ -15,7 +15,7 @@ GeoJSON / 3D Building Footprints
 ```
 ## Ecosystem Fit
 Built as the AI QA layer alongside:
-- [`gf7-white-model`](https://github.com/1erase/gf7-white-model): GF-7 stereo DSM/DTM LOD1 building extraction
+- [`gf7-white-model`](https://github.com/1erase/gf7-white-model): Satellite stereo DSM/DTM LOD1 3D building extraction
 - [`cad-rapid-modeling`](https://github.com/1erase/cad-rapid-modeling): Parametric 3D CAD massing & watertight mesh QA
 - [`geo3d-quick-viewer`](https://github.com/1erase/geo3d-quick-viewer): Browser-based 3D & GeoJSON visual inspection ([Live Demo](https://1erase.github.io/geo3d-quick-viewer/))
 ## Installation
@@ -51,10 +51,5 @@ grok-geo ask examples/gf7_sample_tile.geojson "Which features look like tree can
 ```bash
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
----
-## 中文说明
-零第三方依赖的Python命令行工具，将**确定性GeoJSON空间几何质检**与**xAI Grok API推理**结合，专门用于高分七号（GF-7）建筑白模提取结果和三维建筑轮廓数据集的自动化审查与自然语言问答。
-- **本地确定性预检**：自动区分WGS84经纬度与米制投影坐标，计算面积、周长与形状紧凑度，自动抓出未闭合多边形、疑似树冠碎斑（`<25m²`）、楼高与层数矛盾及高度缺失。
-- **对接xAI Grok推理**：通过`XAI_API_KEY`直连`https://api.x.ai/v1/chat/completions`（支持`grok-3-mini`/`grok-3`/`grok-4`），基于准确的空间摘要输出根因分析、优先级修复方案或回答自然语言空间问题；也支持`--offline`纯离线质检模式。
 ## License
 Released under the [MIT License](LICENSE).
