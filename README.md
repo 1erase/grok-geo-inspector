@@ -1,5 +1,25 @@
 # Grok Geo Inspector
 A zero-dependency Python CLI combining **deterministic spatial geometry QA** with **xAI Grok (`grok-3` / `grok-4`) reasoning** to audit, diagnose, and query GeoJSON 3D building footprint datasets (such as outputs from satellite stereo DSM extraction or parametric CAD massing pipelines).
+## Try a building audit without an API key
+
+[Inspect the synthetic demo in 3D](https://1erase.github.io/geo3d-quick-viewer/). The orange building in Block A has 42 m of height but only three declared floors. That implies 14 m per floor. Check the input attributes before changing the model.
+
+After installation, run the independent four-building calibration case from the repository root.
+
+~~~sh
+grok-geo audit examples/synthetic-dsm.geojson --offline --json
+grok-geo ask examples/synthetic-dsm.geojson "Check B0001" --feature-id B0001 --preview
+~~~
+
+The fixture comes from the synthetic DSM/DTM benchmark in [gf7-white-model](https://github.com/1erase/gf7-white-model) with the optional 36.5 m building. Expected results are four footprints, 1,416 m² total area, 23.36 m mean height and zero warnings. The viewer includes this fixture under **DSM benchmark**.
+
+### Height and privacy
+
+- Positive relative heights take precedence in this order: `height_m`, `building_height`, `height`, `HEIGHT`, `Height`, `h`. Absolute elevation is excluded. Estimated floors are labeled and never used as independent evidence of a height conflict.
+- Offline reports include properties and the input filename. Review them before sharing. Online requests send IDs, computed metrics, diagnostics and any question to xAI. IDs can include names. Use non-sensitive data.
+- The default digest includes up to 40 feature records and 80 issues. Use `--feature-id` to select one unique ID before truncation. Counts still cover the dataset. Use `ask --preview` to inspect the digest locally.
+- The demo uses local rules. API tests simulate responses. A live request requires separate credentials and may incur charges.
+
 ## Why Hybrid QA + Grok?
 Pure LLMs hallucinate coordinates and areas; pure geometric scripts cannot synthesize root-cause diagnostics or engineering recommendations. `grok-geo-inspector` bridges both:
 ```

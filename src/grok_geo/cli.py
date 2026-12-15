@@ -56,6 +56,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ask = sub.add_parser("ask", help="Ask xAI Grok a natural-language question about a GeoJSON dataset")
     p_ask.add_argument("input", help="Path to .geojson / .json file")
     p_ask.add_argument("question", help="Natural-language question about buildings, anomalies, or thresholds")
+    p_ask.add_argument("--feature-id", help="Select one exact building ID before summarizing")
+    p_ask.add_argument("--preview", action="store_true", help="Print the local digest without contacting xAI")
     p_ask.add_argument("--model", default=DEFAULT_MODEL, help=f"xAI Grok model (default: {DEFAULT_MODEL})")
     p_ask.add_argument("--min-area", type=float, default=25.0, help="Min building area threshold in m^2")
 
@@ -110,9 +112,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "ask":
         report = audit_geojson_file(args.input, min_area_m2=args.min_area)
+        try:
+            digest = report.to_llm_digest(feature_id=args.feature_id)
+        except ValueError as exc:
+            print(f"[Error] {exc}", file=sys.stderr)
+            return 2
+        if args.preview:
+            print(json.dumps(digest, ensure_ascii=False, indent=2))
+            return 0
         client = GrokClient(model=args.model)
         try:
-            answer = client.answer_spatial_question(report.to_llm_digest(), args.question)
+            answer = client.answer_spatial_question(digest, args.question)
         except GrokAPIError as exc:
             print(f"[Error] {exc}", file=sys.stderr)
             return 2

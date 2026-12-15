@@ -1,0 +1,193 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "B0001",
+   "properties": {
+    "id": "B0001",
+    "height_m": 36.5,
+    "base_elev_m": 101.84,
+    "roof_elev_m": 138.34,
+    "area_m2": 380.0,
+    "floors_est": 12,
+    "fill_ratio": 1.0,
+    "height_median_m": 36.5,
+    "height_max_m": 36.5,
+    "height_std_m": 0.0,
+    "confidence": "high",
+    "lod": "LOD1 white model"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       512066.0,
+       3456042.0
+      ],
+      [
+       512066.0,
+       3456023.0
+      ],
+      [
+       512086.0,
+       3456023.0
+      ],
+      [
+       512086.0,
+       3456042.0
+      ],
+      [
+       512066.0,
+       3456042.0
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "B0002",
+   "properties": {
+    "id": "B0002",
+    "height_m": 8.33,
+    "base_elev_m": 100.66,
+    "roof_elev_m": 108.98,
+    "area_m2": 360.0,
+    "floors_est": 3,
+    "fill_ratio": 1.0,
+    "height_median_m": 8.02,
+    "height_max_m": 8.54,
+    "height_std_m": 0.24,
+    "confidence": "high",
+    "lod": "LOD1 white model"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       512010.0,
+       3456022.0
+      ],
+      [
+       512010.0,
+       3456010.0
+      ],
+      [
+       512040.0,
+       3456010.0
+      ],
+      [
+       512040.0,
+       3456022.0
+      ],
+      [
+       512010.0,
+       3456022.0
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "B0003",
+   "properties": {
+    "id": "B0003",
+    "height_m": 15.3,
+    "base_elev_m": 101.43,
+    "roof_elev_m": 116.73,
+    "area_m2": 340.0,
+    "floors_est": 5,
+    "fill_ratio": 0.708,
+    "height_median_m": 14.97,
+    "height_max_m": 15.51,
+    "height_std_m": 0.24,
+    "confidence": "high",
+    "lod": "LOD1 white model"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       512045.0,
+       3456050.0
+      ],
+      [
+       512045.0,
+       3456026.0
+      ],
+      [
+       512055.0,
+       3456026.0
+      ],
+      [
+       512055.0,
+       3456040.0
+      ],
+      [
+       512065.0,
+       3456040.0
+      ],
+      [
+       512065.0,
+       3456050.0
+      ],
+      [
+       512045.0,
+       3456050.0
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "B0004",
+   "properties": {
+    "id": "B0004",
+    "height_m": 33.32,
+    "base_elev_m": 100.84,
+    "roof_elev_m": 134.16,
+    "area_m2": 336.0,
+    "floors_est": 11,
+    "fill_ratio": 1.0,
+    "height_median_m": 32.99,
+    "height_max_m": 33.53,
+    "height_std_m": 0.24,
+    "confidence": "high",
+    "lod": "LOD1 white model"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       512008.0,
+       3456052.0
+      ],
+      [
+       512008.0,
+       3456038.0
+      ],
+      [
+       512032.0,
+       3456038.0
+      ],
+      [
+       512032.0,
+       3456052.0
+      ],
+      [
+       512008.0,
+       3456052.0
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

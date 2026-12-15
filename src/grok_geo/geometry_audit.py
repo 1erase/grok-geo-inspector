@@ -29,6 +29,7 @@ class FeatureSummary:
     height_m: float | None
     floors: float | None
     properties: dict[str, Any]
+    floors_source: str | None = None
 
 
 @dataclass
@@ -59,12 +60,29 @@ class AuditReport:
             "features": [asdict(f) for f in self.features],
         }
 
-    def to_llm_digest(self, max_features: int = 40) -> dict[str, Any]:
-        """Compact, token-efficient summary designed for xAI Grok reasoning prompts."""
+    def to_llm_digest(
+        self, max_features: int = 40, *, feature_id: str | None = None, max_issues: int = 80
+    ) -> dict[str, Any]:
+        """Keep dataset totals, but send only selected metrics and bounded diagnostics."""
+        if max_features < 1 or max_issues < 1:
+            raise ValueError("Digest limits must be positive")
         full = self.to_dict()
-        if len(full["features"]) > max_features:
-            full["features"] = full["features"][:max_features]
-            full["features_truncated_note"] = f"Showing first {max_features} of {self.feature_count} features."
+        del full["source"]
+        features = full.pop("features")
+        issues = full.pop("issues")
+        if feature_id is not None:
+            features = [f for f in features if f["feature_id"] == feature_id]
+            if len(features) != 1:
+                raise ValueError(f"Expected one feature with ID {feature_id!r}, found {len(features)}")
+            issues = [i for i in issues if i["feature_id"] == feature_id]
+            full["scope"] = f"Details for {feature_id} only. Totals cover the whole dataset."
+        issues.sort(key=lambda i: {"error": 0, "warning": 1}.get(i["severity"], 2))
+        full["issues"] = issues[:max_issues]
+        full["features"] = features[:max_features]
+        for item in full["features"]:
+            del item["properties"]
+        full["omitted_features_in_scope"] = max(0, len(features) - max_features)
+        full["omitted_issues_in_scope"] = max(0, len(issues) - max_issues)
         return full
 
 
@@ -140,7 +158,7 @@ def _extract_numeric(props: dict[str, Any], keys: tuple[str, ...]) -> float | No
         if k in props and props[k] is not None:
             try:
                 val = float(props[k])
-                if math.isfinite(val):
+                if not isinstance(props[k], bool) and math.isfinite(val) and val > 0:
                     return val
             except (TypeError, ValueError):
                 continue
@@ -197,7 +215,8 @@ def audit_geojson_data(
 
     for idx, feat in enumerate(raw_features):
         props = feat.get("properties") or {}
-        fid = str(feat.get("id") or props.get("id") or props.get("name") or f"feature_{idx + 1}")
+        candidates = (feat.get("id"), props.get("id"), props.get("feature_id"), props.get("name"))
+        fid = next((str(v).strip() for v in candidates if v is not None and str(v).strip()), f"feature_{idx + 1}")
         geom = feat.get("geometry")
         if not geom:
             issues.append(Issue(idx, fid, "error", "NULL_GEOMETRY", "Feature has null or missing geometry."))
@@ -250,8 +269,13 @@ def audit_geojson_data(
 
         compactness = (4.0 * math.pi * area_m2 / (perimeter_m ** 2)) if perimeter_m > 0 else 0.0
 
-        height_m = _extract_numeric(props, ("height", "HEIGHT", "Height", "elevation", "h", "building_height"))
+        height_m = _extract_numeric(props, ("height_m", "building_height", "height", "HEIGHT", "Height", "h"))
         floors = _extract_numeric(props, ("floors", "FLOORS", "levels", "building:levels", "floor"))
+        floors_source = "declared" if floors is not None else None
+        if floors is None:
+            floors = _extract_numeric(props, ("floors_est",))
+            if floors is not None:
+                floors_source = "estimated"
 
         if gtype in {"Polygon", "MultiPolygon"}:
             if height_m is None and floors is None:
@@ -270,7 +294,7 @@ def audit_geojson_data(
                             f"Reported height {height_m:.1f}m falls outside typical range [2m, {max_height_m:.0f}m].",
                         )
                     )
-                if floors is not None and floors > 0:
+                if floors_source == "declared" and floors is not None:
                     implied_floor_h = height_m / floors
                     if implied_floor_h < 2.2 or implied_floor_h > 6.5:
                         issues.append(
@@ -293,6 +317,7 @@ def audit_geojson_data(
                 compactness=round(compactness, 3),
                 height_m=height_m,
                 floors=floors,
+                floors_source=floors_source,
                 properties=props,
             )
         )

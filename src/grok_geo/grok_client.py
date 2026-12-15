@@ -79,7 +79,7 @@ class GrokClient:
 
     def analyze_spatial_audit(self, digest: dict[str, Any], as_json: bool = False) -> str:
         system_prompt = (
-            "You are a senior GIS, remote-sensing (GF-7 stereo DSM/nDSM), and 3D city modeling QA engineer. "
+            "You are a senior GIS, remote-sensing (stereo DSM/nDSM), and 3D city modeling QA engineer. "
             "Given a deterministic GeoJSON spatial audit digest, diagnose root causes of anomalies "
             "(e.g., vegetation canopy false positives, unclosed polygon rings, height-to-floor conflicts, missing heights) "
             "and provide concrete, prioritized remediation steps suitable for QGIS, PostGIS, or Python pipelines. "
