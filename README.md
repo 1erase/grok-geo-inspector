@@ -16,9 +16,18 @@ The fixture comes from the synthetic DSM/DTM benchmark in [gf7-white-model](http
 ### Height and privacy
 
 - Positive relative heights take precedence in this order: `height_m`, `building_height`, `height`, `HEIGHT`, `Height`, `h`. Absolute elevation is excluded. Estimated floors are labeled and never used as independent evidence of a height conflict.
-- Offline reports include properties and the input filename. Review them before sharing. Online requests omit the filename and raw GeoJSON `properties`, sending only whitelisted computed metrics, diagnostics, feature IDs, and any question to xAI. Pass `--anonymize` to pseudonymize feature IDs (`ANON_0001`...), and use `--preview` (digest JSON) or `--dry-run` (redacted HTTP request envelope) to inspect outbound payloads locally without network calls.
-- The default digest includes up to 40 feature records and 80 issues. Use `--feature-id` to scope to one unique ID before truncation (natural-language `ask` queries also auto-prioritize mentioned dataset IDs beyond the first 40 features). Counts still cover the full dataset.
-- The demo uses local rules. API tests simulate responses. A live request requires separate credentials and may incur charges.
+- Use only public or fully synthetic data for online requests. Offline reports include the filename and properties. A combined JSON report retains those local fields even when the request uses aliases.
+- `--anonymize` substitutes row aliases for IDs in the digest and standalone, case-insensitive ID mentions in questions. It does not remove other text, coordinates typed into a question, unknown IDs, or identifying metrics. Review the entire question before sending.
+- `--preview` displays the digest. `--dry-run` displays the request including the question with a placeholder authorization header. Neither mode calls xAI.
+- The default limits are 40 feature rows and 80 issues. If the question targets more rows than `--max-features`, the command stops before sending. Split the question or explicitly increase the limit. Dataset totals remain global. Use `--feature-id` for a single record.
+
+### Check the request locally
+
+~~~sh
+grok-geo ask examples/synthetic-dsm.geojson "Compare B0001 and B0004" --anonymize --max-features 2 --dry-run
+~~~
+
+Look for `ANON_0001` and `ANON_0004` in both the question and the digest. Changing the limit to 1 should exit with code 2. The test suite uses simulated responses. No live Grok output is shown here.
 
 ## Why Hybrid QA + Grok?
 Pure LLMs hallucinate coordinates and areas; pure geometric scripts cannot synthesize root-cause diagnostics or engineering recommendations. `grok-geo-inspector` bridges both:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grok-geo-inspector"
-version = "0.1.0"
+version = "0.2.0"
 description = "Hybrid spatial geometry QA and xAI Grok reasoning CLI for auditing and querying GeoJSON 3D building footprint datasets"
 readme = "README.md"
 license = {text = "MIT"}

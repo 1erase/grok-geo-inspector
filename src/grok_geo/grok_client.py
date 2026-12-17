@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import urllib.error
+from urllib.parse import urlsplit
 import urllib.request
 from typing import Any
 
@@ -27,7 +28,22 @@ class GrokClient:
         timeout: int = 60,
     ) -> None:
         self.api_key = (api_key or os.environ.get("XAI_API_KEY", "")).strip()
-        self.base_url = (base_url or os.environ.get("XAI_BASE_URL", DEFAULT_BASE_URL)).rstrip("/")
+        raw = os.environ.get("XAI_BASE_URL", DEFAULT_BASE_URL) if base_url is None else base_url
+        self.base_url = raw.strip().rstrip("/")
+        try:
+            parts = urlsplit(self.base_url)
+            valid = (
+                parts.scheme in ("https", "http")
+                and parts.hostname
+                and parts.port != 0
+                and parts.username is None
+                and "?" not in self.base_url and "#" not in self.base_url
+                and not any(c.isspace() for c in self.base_url)
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise GrokAPIError("Invalid XAI_BASE_URL. Use a base URL without credentials, query or fragment.")
         self.model = model
         self.timeout = timeout
 
@@ -58,7 +74,7 @@ class GrokClient:
             "headers_sent": {
                 "Content-Type": "application/json",
                 "Authorization": "<redacted: Bearer $XAI_API_KEY>",
-                "User-Agent": "grok-geo-inspector/0.1.0",
+                "User-Agent": "grok-geo-inspector/0.2.0",
             },
             "payload": self.build_payload(messages, temperature=temperature, json_mode=json_mode),
         }
@@ -84,7 +100,7 @@ class GrokClient:
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self.api_key}",
-                "User-Agent": "grok-geo-inspector/0.1.0",
+                "User-Agent": "grok-geo-inspector/0.2.0",
             },
             method="POST",
         )

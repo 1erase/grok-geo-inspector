@@ -80,21 +80,38 @@ class AuditReport:
             "features": [asdict(f) for f in self.features],
         }
 
-    def detect_mentioned_feature_ids(self, text: str) -> list[str]:
-        """Detect dataset feature_ids mentioned as distinct tokens in a user question."""
-        if not text:
-            return []
-        detected: list[str] = []
-        seen: set[str] = set()
+    def prepare_question(self, text: str, *, anonymize: bool = False) -> tuple[str, list[str]]:
+        """Match standalone IDs once, using the same row aliases as the digest."""
+        hits: dict[tuple[int, int], list[FeatureSummary]] = {}
         for feat in self.features:
             fid = feat.feature_id.strip()
-            if len(fid) < 2 or fid in seen:
+            if not fid:
                 continue
             pattern = rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_-])"
-            if re.search(pattern, text, flags=re.IGNORECASE):
-                seen.add(fid)
-                detected.append(fid)
-        return detected
+            for match in re.finditer(pattern, text, flags=re.IGNORECASE):
+                hits.setdefault(match.span(), []).append(feat)
+
+        cursor = 0
+        parts: list[str] = []
+        mentioned: dict[str, None] = {}
+        for start, end in sorted(hits, key=lambda span: (span[0], -span[1])):
+            if start < cursor:
+                if anonymize and end > cursor:
+                    raise ValueError("Overlapping IDs in question. Use --feature-id and rephrase.")
+                continue
+            matches = hits[start, end]
+            if anonymize and len(matches) != 1:
+                raise ValueError("Ambiguous ID in question. Use unique identifiers.")
+            feat = matches[0]
+            mentioned[feat.feature_id] = None
+            parts.append(text[cursor:start])
+            parts.append(f"ANON_{feat.index + 1:04d}" if anonymize else text[start:end])
+            cursor = end
+        parts.append(text[cursor:])
+        return "".join(parts), list(mentioned)
+
+    def detect_mentioned_feature_ids(self, text: str) -> list[str]:
+        return self.prepare_question(text)[1]
 
     def to_llm_digest(
         self,
@@ -117,8 +134,11 @@ class AuditReport:
         anon_by_index: dict[int, str] = {}
         anon_by_fid: dict[str, str] = {}
         if anonymize:
+            reserved = {item["feature_id"].casefold() for item in features}
             for item in features:
                 alias = f"ANON_{item['index'] + 1:04d}"
+                if alias.casefold() in reserved:
+                    raise ValueError("An input ID conflicts with a generated alias. Rename the input ID.")
                 anon_by_index[item["index"]] = alias
                 anon_by_fid.setdefault(item["feature_id"], alias)
 
@@ -158,8 +178,9 @@ class AuditReport:
             else:
                 ordered_features = features
 
-            effective_cap = max(max_features, len(focus_indices))
-            selected_features = ordered_features[:effective_cap]
+            if len(focus_indices) > max_features:
+                raise ValueError("Too many requested features. Ask about fewer IDs or raise --max-features.")
+            selected_features = ordered_features[:max_features]
 
             issues.sort(
                 key=lambda i: (
@@ -188,7 +209,10 @@ class AuditReport:
                 alias = anon_by_index.get(copy_iss["feature_index"]) or anon_by_fid.get(orig_fid, "ANON_UNKNOWN")
                 copy_iss["feature_id"] = alias
                 if orig_fid:
-                    copy_iss["message"] = re.sub(re.escape(orig_fid), alias, copy_iss["message"])
+                    copy_iss["message"] = re.sub(
+                        rf"(?<![A-Za-z0-9_.-]){re.escape(orig_fid)}(?![A-Za-z0-9_.-])",
+                        alias, copy_iss["message"], flags=re.IGNORECASE,
+                    )
             cleaned_issues.append(copy_iss)
 
         full["issues"] = cleaned_issues

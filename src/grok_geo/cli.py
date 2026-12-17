@@ -41,7 +41,7 @@ def _add_query_and_privacy_args(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--anonymize",
         action="store_true",
-        help="Pseudonymize feature IDs (ANON_0001...) in the outbound digest",
+        help="Pseudonymize feature IDs (ANON_0001...) in the digest and standalone ID mentions in questions",
     )
     p.add_argument("--preview", action="store_true", help="Print the local digest JSON without contacting xAI")
     p.add_argument(
@@ -139,7 +139,11 @@ def main(argv: list[str] | None = None) -> int:
             _write_or_print(json.dumps(digest, ensure_ascii=False, indent=2), args.output)
             return 0
 
-        client = GrokClient(model=args.model)
+        try:
+            client = GrokClient(model=args.model)
+        except GrokAPIError as exc:
+            print(f"[Error] {exc}", file=sys.stderr)
+            return 2
         if args.dry_run:
             messages = client.build_audit_messages(digest, as_json=args.as_json)
             preview = client.preview_request(messages, temperature=0.15, json_mode=args.as_json)
@@ -166,8 +170,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "ask":
         report = audit_geojson_file(args.input, min_area_m2=args.min_area)
-        auto_ids = [] if args.feature_id is not None else report.detect_mentioned_feature_ids(args.question)
         try:
+            question, auto_ids = report.prepare_question(args.question, anonymize=args.anonymize)
             digest = report.to_llm_digest(
                 max_features=args.max_features,
                 feature_id=args.feature_id,
@@ -183,15 +187,19 @@ def main(argv: list[str] | None = None) -> int:
             _write_or_print(json.dumps(digest, ensure_ascii=False, indent=2), args.output)
             return 0
 
-        client = GrokClient(model=args.model)
+        try:
+            client = GrokClient(model=args.model)
+        except GrokAPIError as exc:
+            print(f"[Error] {exc}", file=sys.stderr)
+            return 2
         if args.dry_run:
-            messages = client.build_question_messages(digest, question=args.question)
+            messages = client.build_question_messages(digest, question=question)
             preview = client.preview_request(messages, temperature=0.2, json_mode=False)
             _write_or_print(json.dumps(preview, ensure_ascii=False, indent=2), args.output)
             return 0
 
         try:
-            answer = client.answer_spatial_question(digest, args.question)
+            answer = client.answer_spatial_question(digest, question)
         except GrokAPIError as exc:
             print(f"[Error] {exc}", file=sys.stderr)
             return 2
