@@ -4,9 +4,28 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
+
+HEIGHT_KEYS: tuple[str, ...] = (
+    "height_m",
+    "building_height",
+    "height",
+    "HEIGHT",
+    "Height",
+    "h",
+)
+DECLARED_FLOOR_KEYS: tuple[str, ...] = (
+    "floors",
+    "FLOORS",
+    "levels",
+    "building:levels",
+    "floor",
+)
+ESTIMATED_FLOOR_KEYS: tuple[str, ...] = ("floors_est",)
+SEVERITY_RANK: dict[str, int] = {"error": 0, "warning": 1, "info": 2}
 
 
 @dataclass
@@ -29,6 +48,7 @@ class FeatureSummary:
     height_m: float | None
     floors: float | None
     properties: dict[str, Any]
+    height_source: str | None = None
     floors_source: str | None = None
 
 
@@ -60,29 +80,123 @@ class AuditReport:
             "features": [asdict(f) for f in self.features],
         }
 
+    def detect_mentioned_feature_ids(self, text: str) -> list[str]:
+        """Detect dataset feature_ids mentioned as distinct tokens in a user question."""
+        if not text:
+            return []
+        detected: list[str] = []
+        seen: set[str] = set()
+        for feat in self.features:
+            fid = feat.feature_id.strip()
+            if len(fid) < 2 or fid in seen:
+                continue
+            pattern = rf"(?<![A-Za-z0-9_-]){re.escape(fid)}(?![A-Za-z0-9_-])"
+            if re.search(pattern, text, flags=re.IGNORECASE):
+                seen.add(fid)
+                detected.append(fid)
+        return detected
+
     def to_llm_digest(
-        self, max_features: int = 40, *, feature_id: str | None = None, max_issues: int = 80
+        self,
+        max_features: int = 40,
+        *,
+        feature_id: str | None = None,
+        focus_feature_ids: list[str] | None = None,
+        max_issues: int = 80,
+        anonymize: bool = False,
     ) -> dict[str, Any]:
         """Keep dataset totals, but send only selected metrics and bounded diagnostics."""
         if max_features < 1 or max_issues < 1:
             raise ValueError("Digest limits must be positive")
+
         full = self.to_dict()
         del full["source"]
         features = full.pop("features")
         issues = full.pop("issues")
+
+        anon_by_index: dict[int, str] = {}
+        anon_by_fid: dict[str, str] = {}
+        if anonymize:
+            for item in features:
+                alias = f"ANON_{item['index'] + 1:04d}"
+                anon_by_index[item["index"]] = alias
+                anon_by_fid.setdefault(item["feature_id"], alias)
+
         if feature_id is not None:
             features = [f for f in features if f["feature_id"] == feature_id]
             if len(features) != 1:
                 raise ValueError(f"Expected one feature with ID {feature_id!r}, found {len(features)}")
+            target_idx = features[0]["index"]
             issues = [i for i in issues if i["feature_id"] == feature_id]
-            full["scope"] = f"Details for {feature_id} only. Totals cover the whole dataset."
-        issues.sort(key=lambda i: {"error": 0, "warning": 1}.get(i["severity"], 2))
-        full["issues"] = issues[:max_issues]
-        full["features"] = features[:max_features]
-        for item in full["features"]:
-            del item["properties"]
-        full["omitted_features_in_scope"] = max(0, len(features) - max_features)
-        full["omitted_issues_in_scope"] = max(0, len(issues) - max_issues)
+            shown_id = anon_by_index.get(target_idx, feature_id) if anonymize else feature_id
+            full["scope"] = f"Details for {shown_id} only. Totals cover the whole dataset."
+            selected_features = features[:max_features]
+            issues.sort(key=lambda i: SEVERITY_RANK.get(i["severity"], 2))
+            selected_issues = issues[:max_issues]
+            omitted_features = max(0, len(features) - len(selected_features))
+            omitted_issues = max(0, len(issues) - len(selected_issues))
+        else:
+            focus_set = {s.strip().lower() for s in (focus_feature_ids or []) if s and s.strip()}
+            focus_indices = {f["index"] for f in features if f["feature_id"].lower() in focus_set}
+
+            worst_sev_by_idx: dict[int, int] = {}
+            for iss in issues:
+                rank = SEVERITY_RANK.get(iss["severity"], 2)
+                idx = iss["feature_index"]
+                if rank < worst_sev_by_idx.get(idx, 99):
+                    worst_sev_by_idx[idx] = rank
+
+            if focus_indices:
+                ordered_features = sorted(
+                    features,
+                    key=lambda f: (
+                        0 if f["index"] in focus_indices else (1 if f["index"] in worst_sev_by_idx else 2),
+                        worst_sev_by_idx.get(f["index"], 99),
+                        f["index"],
+                    ),
+                )
+            else:
+                ordered_features = features
+
+            effective_cap = max(max_features, len(focus_indices))
+            selected_features = ordered_features[:effective_cap]
+
+            issues.sort(
+                key=lambda i: (
+                    0 if i["feature_index"] in focus_indices else 1,
+                    SEVERITY_RANK.get(i["severity"], 2),
+                    i["feature_index"],
+                )
+            )
+            selected_issues = issues[:max_issues]
+            omitted_features = max(0, len(features) - len(selected_features))
+            omitted_issues = max(0, len(issues) - len(selected_issues))
+
+        cleaned_features: list[dict[str, Any]] = []
+        for item in selected_features:
+            copy_item = dict(item)
+            copy_item.pop("properties", None)
+            if anonymize:
+                copy_item["feature_id"] = anon_by_index.get(copy_item["index"], "ANON_UNKNOWN")
+            cleaned_features.append(copy_item)
+
+        cleaned_issues: list[dict[str, Any]] = []
+        for iss in selected_issues:
+            copy_iss = dict(iss)
+            if anonymize:
+                orig_fid = copy_iss["feature_id"]
+                alias = anon_by_index.get(copy_iss["feature_index"]) or anon_by_fid.get(orig_fid, "ANON_UNKNOWN")
+                copy_iss["feature_id"] = alias
+                if orig_fid:
+                    copy_iss["message"] = re.sub(re.escape(orig_fid), alias, copy_iss["message"])
+            cleaned_issues.append(copy_iss)
+
+        full["issues"] = cleaned_issues
+        full["features"] = cleaned_features
+        full["omitted_features_in_scope"] = omitted_features
+        full["omitted_issues_in_scope"] = omitted_issues
+        if anonymize:
+            full["privacy_mode"] = "anonymized"
         return full
 
 
@@ -153,16 +267,16 @@ def _ring_metrics_m(ring: list[list[float]], is_wgs84: bool, ref_lat: float) -> 
     return abs(area2) * 0.5, perim, is_closed
 
 
-def _extract_numeric(props: dict[str, Any], keys: tuple[str, ...]) -> float | None:
+def _extract_numeric_with_key(props: dict[str, Any], keys: tuple[str, ...]) -> tuple[float | None, str | None]:
     for k in keys:
         if k in props and props[k] is not None:
             try:
                 val = float(props[k])
                 if not isinstance(props[k], bool) and math.isfinite(val) and val > 0:
-                    return val
+                    return val, k
             except (TypeError, ValueError):
                 continue
-    return None
+    return None, None
 
 
 def audit_geojson_data(
@@ -191,8 +305,6 @@ def audit_geojson_data(
                 fx = [p[0] for p in fxy]
                 fy = [p[1] for p in fxy]
                 max_feat_span = max(max_feat_span, max(fx) - min(fx), max(fy) - min(fy))
-        # A single building footprint in WGS84 degrees is well under 0.5 deg (~55km),
-        # whereas local meter-based footprints near origin have spans >> 0.5.
         is_wgs84 = (
             abs(avg_x) <= 180.0
             and abs(avg_y) <= 90.0
@@ -267,13 +379,13 @@ def audit_geojson_data(
                     )
                 )
 
-        compactness = (4.0 * math.pi * area_m2 / (perimeter_m ** 2)) if perimeter_m > 0 else 0.0
+        compactness = (4.0 * math.pi * area_m2 / (perimeter_m**2)) if perimeter_m > 0 else 0.0
 
-        height_m = _extract_numeric(props, ("height_m", "building_height", "height", "HEIGHT", "Height", "h"))
-        floors = _extract_numeric(props, ("floors", "FLOORS", "levels", "building:levels", "floor"))
+        height_m, height_source = _extract_numeric_with_key(props, HEIGHT_KEYS)
+        floors, _ = _extract_numeric_with_key(props, DECLARED_FLOOR_KEYS)
         floors_source = "declared" if floors is not None else None
         if floors is None:
-            floors = _extract_numeric(props, ("floors_est",))
+            floors, _ = _extract_numeric_with_key(props, ESTIMATED_FLOOR_KEYS)
             if floors is not None:
                 floors_source = "estimated"
 
@@ -317,8 +429,9 @@ def audit_geojson_data(
                 compactness=round(compactness, 3),
                 height_m=height_m,
                 floors=floors,
-                floors_source=floors_source,
                 properties=props,
+                height_source=height_source,
+                floors_source=floors_source,
             )
         )
 

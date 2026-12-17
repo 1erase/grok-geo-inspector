@@ -31,6 +31,38 @@ class GrokClient:
         self.model = model
         self.timeout = timeout
 
+    def build_payload(
+        self,
+        messages: list[dict[str, str]],
+        temperature: float = 0.2,
+        json_mode: bool = False,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+        }
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        return payload
+
+    def preview_request(
+        self,
+        messages: list[dict[str, str]],
+        temperature: float = 0.2,
+        json_mode: bool = False,
+    ) -> dict[str, Any]:
+        """Return a sanitized outbound HTTP request preview (never exposes Authorization headers or API keys)."""
+        return {
+            "endpoint": f"{self.base_url}/chat/completions",
+            "headers_sent": {
+                "Content-Type": "application/json",
+                "Authorization": "<redacted: Bearer $XAI_API_KEY>",
+                "User-Agent": "grok-geo-inspector/0.1.0",
+            },
+            "payload": self.build_payload(messages, temperature=temperature, json_mode=json_mode),
+        }
+
     def chat(
         self,
         messages: list[dict[str, str]],
@@ -40,17 +72,11 @@ class GrokClient:
         if not self.api_key:
             raise GrokAPIError(
                 "XAI_API_KEY is not set. Export XAI_API_KEY from https://console.x.ai "
-                "or run with --offline for deterministic local QA only."
+                "or run with --offline / --preview / --dry-run for local QA without network calls."
             )
 
         endpoint = f"{self.base_url}/chat/completions"
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "messages": messages,
-            "temperature": temperature,
-        }
-        if json_mode:
-            payload["response_format"] = {"type": "json_object"}
+        payload = self.build_payload(messages, temperature=temperature, json_mode=json_mode)
 
         req = urllib.request.Request(
             endpoint,
@@ -77,12 +103,14 @@ class GrokClient:
         except (KeyError, IndexError, TypeError) as exc:
             raise GrokAPIError(f"Unexpected xAI API response structure: {body!r}") from exc
 
-    def analyze_spatial_audit(self, digest: dict[str, Any], as_json: bool = False) -> str:
+    @staticmethod
+    def build_audit_messages(digest: dict[str, Any], as_json: bool = False) -> list[dict[str, str]]:
         system_prompt = (
             "You are a senior GIS, remote-sensing (stereo DSM/nDSM), and 3D city modeling QA engineer. "
             "Given a deterministic GeoJSON spatial audit digest, diagnose root causes of anomalies "
             "(e.g., vegetation canopy false positives, unclosed polygon rings, height-to-floor conflicts, missing heights) "
             "and provide concrete, prioritized remediation steps suitable for QGIS, PostGIS, or Python pipelines. "
+            "Note that floors_source='estimated' means floor count was derived from height_m rather than independently surveyed. "
             "Never fabricate feature IDs or numbers not present in the digest."
         )
         if as_json:
@@ -96,30 +124,32 @@ class GrokClient:
             "Review this GeoJSON building dataset audit digest and produce a concise, actionable QA report:\n"
             + json.dumps(digest, ensure_ascii=False, indent=2)
         )
-        return self.chat(
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.15,
-            json_mode=as_json,
-        )
+        return [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
 
-    def answer_spatial_question(self, digest: dict[str, Any], question: str) -> str:
+    @staticmethod
+    def build_question_messages(digest: dict[str, Any], question: str) -> list[dict[str, str]]:
         system_prompt = (
             "You are a GIS spatial data analyst powered by xAI Grok. "
             "Answer the user's question strictly using the provided GeoJSON audit digest. "
-            "Cite exact feature_id, area_m2, height_m, and compactness values where relevant."
+            "Cite exact feature_id, area_m2, height_m, floors, and compactness values where relevant. "
+            "If a requested building is absent from the digest, state clearly that it is absent instead of guessing."
         )
         user_prompt = (
             f"Dataset Digest:\n{json.dumps(digest, ensure_ascii=False, indent=2)}\n\n"
             f"Question: {question}"
         )
-        return self.chat(
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.2,
-            json_mode=False,
-        )
+        return [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+
+    def analyze_spatial_audit(self, digest: dict[str, Any], as_json: bool = False) -> str:
+        messages = self.build_audit_messages(digest, as_json=as_json)
+        return self.chat(messages=messages, temperature=0.15, json_mode=as_json)
+
+    def answer_spatial_question(self, digest: dict[str, Any], question: str) -> str:
+        messages = self.build_question_messages(digest, question=question)
+        return self.chat(messages=messages, temperature=0.2, json_mode=False)

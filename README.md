@@ -16,8 +16,8 @@ The fixture comes from the synthetic DSM/DTM benchmark in [gf7-white-model](http
 ### Height and privacy
 
 - Positive relative heights take precedence in this order: `height_m`, `building_height`, `height`, `HEIGHT`, `Height`, `h`. Absolute elevation is excluded. Estimated floors are labeled and never used as independent evidence of a height conflict.
-- Offline reports include properties and the input filename. Review them before sharing. Online requests send IDs, computed metrics, diagnostics and any question to xAI. IDs can include names. Use non-sensitive data.
-- The default digest includes up to 40 feature records and 80 issues. Use `--feature-id` to select one unique ID before truncation. Counts still cover the dataset. Use `ask --preview` to inspect the digest locally.
+- Offline reports include properties and the input filename. Review them before sharing. Online requests omit the filename and raw GeoJSON `properties`, sending only whitelisted computed metrics, diagnostics, feature IDs, and any question to xAI. Pass `--anonymize` to pseudonymize feature IDs (`ANON_0001`...), and use `--preview` (digest JSON) or `--dry-run` (redacted HTTP request envelope) to inspect outbound payloads locally without network calls.
+- The default digest includes up to 40 feature records and 80 issues. Use `--feature-id` to scope to one unique ID before truncation (natural-language `ask` queries also auto-prioritize mentioned dataset IDs beyond the first 40 features). Counts still cover the full dataset.
 - The demo uses local rules. API tests simulate responses. A live request requires separate credentials and may incur charges.
 
 ## Why Hybrid QA + Grok?

@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -9,6 +10,7 @@ from grok_geo.cli import main as cli_main
 from grok_geo.grok_client import GrokAPIError, GrokClient
 
 SAMPLE_PATH = Path(__file__).resolve().parent.parent / "examples" / "gf7_sample_tile.geojson"
+SYNTHETIC_DSM_PATH = Path(__file__).resolve().parent.parent / "examples" / "synthetic-dsm.geojson"
 
 
 class TestGrokClientAndCLI(unittest.TestCase):
@@ -46,12 +48,64 @@ class TestGrokClientAndCLI(unittest.TestCase):
 
     def test_cli_offline_audit_json(self) -> None:
         buf = io.StringIO()
-        with patch("sys.stdout", buf):
-            code = cli_main(["audit", str(SAMPLE_PATH), "--offline", "--json"])
+        with patch("urllib.request.urlopen", side_effect=AssertionError("Offline mode must not call network")):
+            with patch("sys.stdout", buf):
+                code = cli_main(["audit", str(SAMPLE_PATH), "--offline", "--json"])
         self.assertEqual(code, 0)
         parsed = json.loads(buf.getvalue())
         self.assertEqual(parsed["feature_count"], 4)
         self.assertGreaterEqual(parsed["issue_counts"]["error"], 1)
+
+    def test_cli_ask_auto_focuses_mentioned_ids_beyond_40_and_strips_private_props(self) -> None:
+        features = []
+        for i in range(1, 56):
+            fid = f"BLDG_{i:03d}"
+            w = 10.0 + i
+            ring = [[0, 0], [w, 0], [w, 10.0], [0, 10.0], [0, 0]]
+            features.append(
+                {
+                    "type": "Feature",
+                    "id": fid,
+                    "properties": {"height_m": 20.0 + i * 0.5, "client_secret": f"SECRET_{i}"},
+                    "geometry": {"type": "Polygon", "coordinates": [ring]},
+                }
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            geo_path = Path(tmp) / "tile55.geojson"
+            geo_path.write_text(json.dumps({"type": "FeatureCollection", "features": features}), encoding="utf-8")
+
+            buf = io.StringIO()
+            with patch("sys.stdout", buf):
+                code = cli_main(
+                    [
+                        "ask",
+                        str(geo_path),
+                        "What are the areas and heights of BLDG_041 and BLDG_055?",
+                        "--preview",
+                    ]
+                )
+            self.assertEqual(code, 0)
+            digest = json.loads(buf.getvalue())
+            self.assertEqual(digest["feature_count"], 55)
+            shown_ids = {f["feature_id"] for f in digest["features"]}
+            self.assertIn("BLDG_041", shown_ids)
+            self.assertIn("BLDG_055", shown_ids)
+            self.assertNotIn("SECRET_", buf.getvalue())
+            self.assertNotIn("source", digest)
+
+    def test_cli_dry_run_and_anonymize_never_expose_api_key_or_real_ids(self) -> None:
+        buf = io.StringIO()
+        with patch.dict(os.environ, {"XAI_API_KEY": "xai-do-not-print-secret"}, clear=False):
+            with patch("urllib.request.urlopen", side_effect=AssertionError("Dry-run must not open network")):
+                with patch("sys.stdout", buf):
+                    code = cli_main(["audit", str(SYNTHETIC_DSM_PATH), "--anonymize", "--dry-run"])
+        self.assertEqual(code, 0)
+        raw = buf.getvalue()
+        self.assertNotIn("xai-do-not-print-secret", raw)
+        self.assertNotIn("B0001", raw)
+        preview = json.loads(raw)
+        self.assertEqual(preview["headers_sent"]["Authorization"], "<redacted: Bearer $XAI_API_KEY>")
+        self.assertIn("ANON_0001", preview["payload"]["messages"][1]["content"])
 
 
 if __name__ == "__main__":
